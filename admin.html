@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Card Sorting — Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #f5f2eb;
+    --bg2: #ede9e0;
+    --bg3: #e4dfd4;
+    --ink: #1a1814;
+    --ink2: #5a5650;
+    --ink3: #9a9690;
+    --accent: #2d5a3d;
+    --accent2: #4a8c5c;
+    --danger: #8b2c2c;
+    --border: #ccc8be;
+    --card: #faf8f4;
+    --radius: 4px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'IBM Plex Sans', sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* AUTH */
+  #auth-screen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 2rem;
+  }
+
+  .auth-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 2.5rem;
+    width: 100%;
+    max-width: 360px;
+  }
+
+  .auth-box h1 {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink2);
+    margin-bottom: 0.4rem;
+  }
+
+  .auth-box p {
+    font-size: 13px;
+    color: var(--ink3);
+    margin-bottom: 2rem;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1.5rem;
+  }
+
+  label {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink2);
+    margin-bottom: 6px;
+  }
+
+  input[type="email"], input[type="password"], input[type="text"], textarea, select {
+    width: 100%;
+    padding: 9px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px;
+    color: var(--ink);
+    outline: none;
+    transition: border-color 0.15s;
+    margin-bottom: 1rem;
+  }
+
+  input:focus, textarea:focus, select:focus {
+    border-color: var(--accent);
+  }
+
+  textarea { resize: vertical; min-height: 80px; }
+
+  button {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: var(--radius);
+    transition: all 0.15s;
+    border: 1px solid;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+    padding: 10px 20px;
+    width: 100%;
+  }
+
+  .btn-primary:hover { background: var(--accent2); border-color: var(--accent2); }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--ink2);
+    border-color: var(--border);
+    padding: 7px 14px;
+  }
+
+  .btn-secondary:hover { background: var(--bg2); }
+
+  .btn-danger {
+    background: transparent;
+    color: var(--danger);
+    border-color: var(--danger);
+    padding: 7px 14px;
+    font-size: 11px;
+  }
+
+  .btn-danger:hover { background: #8b2c2c18; }
+
+  .btn-sm {
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+
+  /* LAYOUT */
+  #app { display: none; }
+
+  .topbar {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 52px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .topbar-brand {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink2);
+  }
+
+  .topbar-brand span { color: var(--accent); }
+
+  .topbar-right { display: flex; align-items: center; gap: 1rem; }
+
+  .nav-tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+    padding: 0 2rem;
+  }
+
+  .nav-tab {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink3);
+    padding: 14px 20px;
+    border: none;
+    background: transparent;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    transition: all 0.15s;
+    margin-bottom: -1px;
+  }
+
+  .nav-tab:hover { color: var(--ink); }
+  .nav-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .main { padding: 2rem; max-width: 900px; margin: 0 auto; }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* SECTION HEADERS */
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1.5rem;
+  }
+
+  .section-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink2);
+  }
+
+  /* CARDS */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1rem;
+  }
+
+  .card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .card-title {
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--ink);
+    margin-bottom: 4px;
+  }
+
+  .card-meta {
+    font-size: 12px;
+    color: var(--ink3);
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  .card-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+
+  .badge {
+    display: inline-block;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 2px;
+    border: 1px solid;
+  }
+
+  .badge-active { color: var(--accent); border-color: var(--accent2); background: #2d5a3d12; }
+  .badge-inactive { color: var(--ink3); border-color: var(--border); background: transparent; }
+  .badge-hybrid { color: #7a5c1e; border-color: #c49a3c; background: #c49a3c12; }
+
+  /* MODAL */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(26,24,20,0.5);
+    z-index: 200;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+  }
+
+  .modal-overlay.open { display: flex; }
+
+  .modal {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 2rem;
+    width: 100%;
+    max-width: 560px;
+    max-height: 85vh;
+    overflow-y: auto;
+  }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .modal-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink2);
+  }
+
+  .close-btn {
+    background: none;
+    border: none;
+    font-size: 18px;
+    color: var(--ink3);
+    cursor: pointer;
+    line-height: 1;
+    padding: 2px;
+  }
+
+  .close-btn:hover { color: var(--ink); }
+
+  /* LIST ITEMS (cards / categories) */
+  .list-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+
+  .list-item-text { flex: 1; }
+
+  .add-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .add-row input { margin-bottom: 0; flex: 1; }
+
+  /* STATS */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 12px;
+    margin-bottom: 1.5rem;
+  }
+
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem;
+    text-align: center;
+  }
+
+  .stat-number {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 28px;
+    font-weight: 500;
+    color: var(--ink);
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+
+  .stat-label {
+    font-size: 11px;
+    color: var(--ink3);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  /* RESULT TABLE */
+  .result-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  .result-table th {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink3);
+    text-align: left;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    font-weight: 500;
+  }
+
+  .result-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--bg3);
+    color: var(--ink);
+    vertical-align: top;
+  }
+
+  .result-table tr:last-child td { border-bottom: none; }
+  .result-table tr:hover td { background: var(--bg2); }
+
+  /* LINK BOX */
+  .link-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    margin-top: 1rem;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: var(--ink2);
+    word-break: break-all;
+  }
+
+  .link-box button {
+    flex-shrink: 0;
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+
+  /* ALERT */
+  .alert {
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    margin-bottom: 1rem;
+    border: 1px solid;
+  }
+
+  .alert-error { background: #8b2c2c10; border-color: #8b2c2c40; color: var(--danger); }
+  .alert-success { background: #2d5a3d10; border-color: #2d5a3d40; color: var(--accent); }
+
+  .spinner {
+    display: inline-block;
+    width: 14px; height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: middle;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .empty-state {
+    text-align: center;
+    padding: 3rem 1rem;
+    color: var(--ink3);
+    font-size: 13px;
+  }
+
+  .empty-state p { margin-top: 8px; }
+
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 1.5rem 0;
+  }
+
+  .results-section { margin-top: 1rem; }
+
+  .participant-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+
+  .participant-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    cursor: pointer;
+    background: var(--card);
+  }
+
+  .participant-header:hover { background: var(--bg2); }
+
+  .participant-name { font-weight: 500; font-size: 14px; }
+
+  .participant-detail {
+    padding: 12px 14px;
+    display: none;
+    border-top: 1px solid var(--border);
+  }
+
+  .participant-detail.open { display: block; }
+
+  .detail-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .detail-row { display: flex; gap: 8px; align-items: baseline; }
+  .detail-card-name { color: var(--ink2); flex: 1; }
+  .detail-cat { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--accent); }
+</style>
+</head>
+<body>
+
+<!-- AUTH SCREEN -->
+<div id="auth-screen">
+  <div class="auth-box">
+    <h1>Card Sorting</h1>
+    <p>Panel de administración</p>
+    <div id="auth-error" class="alert alert-error" style="display:none"></div>
+    <label>Email</label>
+    <input type="email" id="login-email" placeholder="tu@email.com" />
+    <label>Contraseña</label>
+    <input type="password" id="login-password" placeholder="••••••••" />
+    <button class="btn-primary" onclick="login()">Ingresar</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <div class="topbar">
+    <div class="topbar-brand">Card Sorting <span>/ Admin</span></div>
+    <div class="topbar-right">
+      <span id="user-email" style="font-size:12px;color:var(--ink3);font-family:'IBM Plex Mono',monospace;"></span>
+      <button class="btn-secondary btn-sm" onclick="logout()">Salir</button>
+    </div>
+  </div>
+
+  <div class="nav-tabs">
+    <button class="nav-tab active" onclick="switchTab('eventos')">Eventos</button>
+    <button class="nav-tab" onclick="switchTab('resultados')">Resultados</button>
+  </div>
+
+  <!-- TAB: EVENTOS -->
+  <div class="main">
+    <div id="tab-eventos" class="tab-content active">
+      <div class="section-header">
+        <span class="section-title">Eventos</span>
+        <button class="btn-secondary" onclick="openModal('modal-nuevo')">+ Nuevo evento</button>
+      </div>
+      <div id="eventos-list">
+        <div class="empty-state"><span class="spinner"></span><p>Cargando...</p></div>
+      </div>
+    </div>
+
+    <!-- TAB: RESULTADOS -->
+    <div id="tab-resultados" class="tab-content">
+      <div class="section-header">
+        <span class="section-title">Resultados</span>
+        <select id="resultado-evento-select" onchange="cargarResultados()" style="width:auto;margin-bottom:0;font-family:'IBM Plex Mono',monospace;font-size:12px;">
+          <option value="">— Seleccionar evento —</option>
+        </select>
+      </div>
+      <div id="resultados-content">
+        <div class="empty-state">Seleccioná un evento para ver los resultados.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: NUEVO EVENTO -->
+<div class="modal-overlay" id="modal-nuevo">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Nuevo evento</span>
+      <button class="close-btn" onclick="closeModal('modal-nuevo')">✕</button>
+    </div>
+
+    <label>Título del evento</label>
+    <input type="text" id="new-titulo" placeholder="Ej: Card Sorting IA — Marzo 2025" />
+
+    <label>Descripción (opcional)</label>
+    <textarea id="new-desc" placeholder="Instrucciones o contexto para los participantes..."></textarea>
+
+    <label>Tipo</label>
+    <select id="new-tipo">
+      <option value="hibrido">Híbrido (categorías predefinidas + el participante puede crear nuevas)</option>
+      <option value="cerrado">Cerrado (solo categorías predefinidas)</option>
+      <option value="abierto">Abierto (el participante crea todas las categorías)</option>
+    </select>
+
+    <hr class="divider">
+
+    <label>Cards <span style="color:var(--ink3);font-size:11px;font-weight:400;text-transform:none;letter-spacing:0;">(ítems que el participante va a clasificar)</span></label>
+    <div id="cards-list-new"></div>
+    <div class="add-row">
+      <input type="text" id="new-card-input" placeholder="Texto de la card..." onkeydown="if(event.key==='Enter')addCardNew()" />
+      <button class="btn-secondary" onclick="addCardNew()">+ Agregar</button>
+    </div>
+
+    <hr class="divider">
+
+    <label>Categorías predefinidas <span style="color:var(--ink3);font-size:11px;font-weight:400;text-transform:none;letter-spacing:0;">(para modo cerrado/híbrido)</span></label>
+    <div id="cats-list-new"></div>
+    <div class="add-row">
+      <input type="text" id="new-cat-input" placeholder="Nombre de categoría..." onkeydown="if(event.key==='Enter')addCatNew()" />
+      <button class="btn-secondary" onclick="addCatNew()">+ Agregar</button>
+    </div>
+
+    <hr class="divider">
+
+    <div id="modal-error" class="alert alert-error" style="display:none"></div>
+    <button class="btn-primary" onclick="crearEvento()">Crear evento</button>
+  </div>
+</div>
+
+<!-- MODAL: LINK -->
+<div class="modal-overlay" id="modal-link">
+  <div class="modal" style="max-width:480px;">
+    <div class="modal-header">
+      <span class="modal-title">Link del evento</span>
+      <button class="close-btn" onclick="closeModal('modal-link')">✕</button>
+    </div>
+    <p style="font-size:13px;color:var(--ink2);margin-bottom:1rem;">Compartí este link con los participantes:</p>
+    <div class="link-box">
+      <span id="link-text" style="flex:1;"></span>
+      <button class="btn-secondary btn-sm" onclick="copyLink()">Copiar</button>
+    </div>
+    <div id="link-copied" style="font-size:12px;color:var(--accent);margin-top:8px;display:none;">✓ Copiado al portapapeles</div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://fowexdbziyqlliirraks.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZvd2V4ZGJ6aXlxbGxpaXJyYWtzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM4NzI2MzYsImV4cCI6MjA4OTQ0ODYzNn0.QKzQEza0kvOVhT7QQhv775RcJhLLvjRtFwHh3qhmCbg';
+
+// URL base del index.html — CAMBIAR cuando subas a GitHub Pages
+const BASE_URL = window.location.href.replace('admin.html', 'index.html');
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let newCards = [];
+let newCats = [];
+let currentUser = null;
+
+// ─── AUTH ───────────────────────────────────────────────
+async function login() {
+  const email = document.getElementById('login-email').value.trim();
+  const pass = document.getElementById('login-password').value;
+  const err = document.getElementById('auth-error');
+  err.style.display = 'none';
+
+  const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
+  if (error) {
+    err.textContent = 'Email o contraseña incorrectos.';
+    err.style.display = 'block';
+    return;
+  }
+  currentUser = data.user;
+  showApp();
+}
+
+async function logout() {
+  await sb.auth.signOut();
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('auth-screen').style.display = 'flex';
+}
+
+async function checkSession() {
+  const { data } = await sb.auth.getSession();
+  if (data.session) {
+    currentUser = data.session.user;
+    showApp();
+  }
+}
+
+function showApp() {
+  document.getElementById('auth-screen').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  document.getElementById('user-email').textContent = currentUser.email;
+  cargarEventos();
+  cargarEventosSelect();
+}
+
+// ─── TABS ────────────────────────────────────────────────
+function switchTab(tab) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ─── MODAL ───────────────────────────────────────────────
+function openModal(id) {
+  if (id === 'modal-nuevo') { newCards = []; newCats = []; renderNewCards(); renderNewCats(); }
+  document.getElementById(id).classList.add('open');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+
+// ─── EVENTOS ─────────────────────────────────────────────
+async function cargarEventos() {
+  const { data, error } = await sb.from('eventos').select('*').order('created_at', { ascending: false });
+  const container = document.getElementById('eventos-list');
+
+  if (error || !data.length) {
+    container.innerHTML = `<div class="empty-state">No hay eventos todavía.<br><p>Creá tu primer evento con el botón de arriba.</p></div>`;
+    return;
+  }
+
+  container.innerHTML = data.map(ev => `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">${ev.titulo}</div>
+          <div class="card-meta">${new Date(ev.created_at).toLocaleDateString('es-AR')} &middot; <span class="badge badge-${ev.tipo === 'hibrido' ? 'hybrid' : 'active'}">${ev.tipo}</span> &middot; <span class="badge badge-${ev.activo ? 'active' : 'inactive'}">${ev.activo ? 'activo' : 'inactivo'}</span></div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-secondary btn-sm" onclick="mostrarLink('${ev.id}')">Link</button>
+          <button class="btn-secondary btn-sm" onclick="toggleActivo('${ev.id}', ${ev.activo})">${ev.activo ? 'Pausar' : 'Activar'}</button>
+          <button class="btn-danger btn-sm" onclick="eliminarEvento('${ev.id}')">Eliminar</button>
+        </div>
+      </div>
+      ${ev.descripcion ? `<div style="font-size:13px;color:var(--ink2);margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">${ev.descripcion}</div>` : ''}
+    </div>
+  `).join('');
+}
+
+async function cargarEventosSelect() {
+  const { data } = await sb.from('eventos').select('id, titulo').order('created_at', { ascending: false });
+  const sel = document.getElementById('resultado-evento-select');
+  if (data) {
+    data.forEach(ev => {
+      const opt = document.createElement('option');
+      opt.value = ev.id;
+      opt.textContent = ev.titulo;
+      sel.appendChild(opt);
+    });
+  }
+}
+
+async function toggleActivo(id, actual) {
+  await sb.from('eventos').update({ activo: !actual }).eq('id', id);
+  cargarEventos();
+}
+
+async function eliminarEvento(id) {
+  if (!confirm('¿Seguro que querés eliminar este evento? Se borrarán todas las respuestas.')) return;
+  await sb.from('eventos').delete().eq('id', id);
+  cargarEventos();
+  cargarEventosSelect();
+}
+
+function mostrarLink(id) {
+  const link = `${BASE_URL}?evento=${id}`;
+  document.getElementById('link-text').textContent = link;
+  document.getElementById('link-copied').style.display = 'none';
+  openModal('modal-link');
+}
+
+async function copyLink() {
+  const text = document.getElementById('link-text').textContent;
+  await navigator.clipboard.writeText(text);
+  document.getElementById('link-copied').style.display = 'block';
+}
+
+// ─── CREAR EVENTO ────────────────────────────────────────
+function addCardNew() {
+  const input = document.getElementById('new-card-input');
+  const val = input.value.trim();
+  if (!val) return;
+  newCards.push(val);
+  input.value = '';
+  renderNewCards();
+  input.focus();
+}
+
+function removeCard(i) { newCards.splice(i, 1); renderNewCards(); }
+
+function renderNewCards() {
+  document.getElementById('cards-list-new').innerHTML = newCards.map((c, i) => `
+    <div class="list-item">
+      <span class="list-item-text">${c}</span>
+      <button class="btn-danger btn-sm" onclick="removeCard(${i})">✕</button>
+    </div>
+  `).join('');
+}
+
+function addCatNew() {
+  const input = document.getElementById('new-cat-input');
+  const val = input.value.trim();
+  if (!val) return;
+  newCats.push(val);
+  input.value = '';
+  renderNewCats();
+  input.focus();
+}
+
+function removeCat(i) { newCats.splice(i, 1); renderNewCats(); }
+
+function renderNewCats() {
+  document.getElementById('cats-list-new').innerHTML = newCats.map((c, i) => `
+    <div class="list-item">
+      <span class="list-item-text">${c}</span>
+      <button class="btn-danger btn-sm" onclick="removeCat(${i})">✕</button>
+    </div>
+  `).join('');
+}
+
+async function crearEvento() {
+  const titulo = document.getElementById('new-titulo').value.trim();
+  const desc = document.getElementById('new-desc').value.trim();
+  const tipo = document.getElementById('new-tipo').value;
+  const errEl = document.getElementById('modal-error');
+  errEl.style.display = 'none';
+
+  if (!titulo) { errEl.textContent = 'El título es obligatorio.'; errEl.style.display = 'block'; return; }
+  if (newCards.length < 2) { errEl.textContent = 'Agregá al menos 2 cards.'; errEl.style.display = 'block'; return; }
+
+  const { data: ev, error } = await sb.from('eventos').insert({ titulo, descripcion: desc, tipo }).select().single();
+  if (error) { errEl.textContent = 'Error al crear el evento.'; errEl.style.display = 'block'; return; }
+
+  const cardsPayload = newCards.map((texto, i) => ({ evento_id: ev.id, texto, orden: i }));
+  await sb.from('cards').insert(cardsPayload);
+
+  if (newCats.length) {
+    const catsPayload = newCats.map(nombre => ({ evento_id: ev.id, nombre }));
+    await sb.from('categorias').insert(catsPayload);
+  }
+
+  closeModal('modal-nuevo');
+  cargarEventos();
+  cargarEventosSelect();
+}
+
+// ─── RESULTADOS ──────────────────────────────────────────
+async function cargarResultados() {
+  const eventoId = document.getElementById('resultado-evento-select').value;
+  const container = document.getElementById('resultados-content');
+  if (!eventoId) { container.innerHTML = '<div class="empty-state">Seleccioná un evento.</div>'; return; }
+
+  container.innerHTML = '<div class="empty-state"><span class="spinner"></span><p>Cargando...</p></div>';
+
+  const { data: respuestas } = await sb.from('respuestas').select('*').eq('evento_id', eventoId).order('created_at', { ascending: false });
+  const { data: cards } = await sb.from('cards').select('*').eq('evento_id', eventoId);
+
+  if (!respuestas || !respuestas.length) {
+    container.innerHTML = '<div class="empty-state">Todavía no hay respuestas para este evento.</div>';
+    return;
+  }
+
+  const avgTime = Math.round(respuestas.reduce((a, r) => a + (r.tiempo_segundos || 0), 0) / respuestas.length);
+  const mins = Math.floor(avgTime / 60);
+  const secs = avgTime % 60;
+
+  container.innerHTML = `
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-number">${respuestas.length}</div><div class="stat-label">Participantes</div></div>
+      <div class="stat-card"><div class="stat-number">${cards ? cards.length : '—'}</div><div class="stat-label">Cards</div></div>
+      <div class="stat-card"><div class="stat-number">${mins}:${String(secs).padStart(2,'0')}</div><div class="stat-label">Tiempo prom.</div></div>
+    </div>
+    <div class="section-title" style="margin-bottom:1rem;">Respuestas individuales</div>
+    <div id="participants-list"></div>
+  `;
+
+  const cardMap = {};
+  if (cards) cards.forEach(c => cardMap[c.id] = c.texto);
+
+  for (const r of respuestas) {
+    const { data: detalle } = await sb.from('respuestas_detalle').select('*').eq('respuesta_id', r.id);
+
+    const fecha = new Date(r.created_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const tiempoStr = r.tiempo_segundos ? `${Math.floor(r.tiempo_segundos/60)}:${String(r.tiempo_segundos%60).padStart(2,'0')}` : '—';
+
+    const detalleHTML = detalle && detalle.length ? `
+      <div class="detail-grid">
+        ${detalle.map(d => `
+          <div class="detail-row">
+            <span class="detail-card-name">${cardMap[d.card_id] || d.card_id}</span>
+            <span class="detail-cat">${d.categoria_asignada}</span>
+          </div>
+        `).join('')}
+      </div>
+    ` : '<p style="font-size:12px;color:var(--ink3);">Sin detalle.</p>';
+
+    const pEl = document.createElement('div');
+    pEl.className = 'participant-card';
+    pEl.innerHTML = `
+      <div class="participant-header" onclick="this.nextElementSibling.classList.toggle('open')">
+        <div>
+          <span class="participant-name">${r.participante_nombre}</span>
+          <span style="font-size:12px;color:var(--ink3);margin-left:8px;">${r.participante_rol || ''}</span>
+        </div>
+        <span style="font-size:12px;color:var(--ink3);font-family:'IBM Plex Mono',monospace;">${fecha} &middot; ${tiempoStr}</span>
+      </div>
+      <div class="participant-detail">${detalleHTML}</div>
+    `;
+    document.getElementById('participants-list').appendChild(pEl);
+  }
+}
+
+// ─── INIT ────────────────────────────────────────────────
+checkSession();
+</script>
+</body>
+</html>

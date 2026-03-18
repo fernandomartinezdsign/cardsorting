@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Card Sorting</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #f5f2eb;
+    --bg2: #ede9e0;
+    --bg3: #e4dfd4;
+    --ink: #1a1814;
+    --ink2: #5a5650;
+    --ink3: #9a9690;
+    --accent: #2d5a3d;
+    --accent2: #4a8c5c;
+    --border: #ccc8be;
+    --card: #faf8f4;
+    --radius: 4px;
+    --shadow: 0 2px 8px rgba(26,24,20,0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'IBM Plex Sans', sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* ─── SCREENS ─── */
+  .screen { display: none; min-height: 100vh; }
+  .screen.active { display: flex; flex-direction: column; }
+
+  /* ─── SCREEN: LOADING ─── */
+  #screen-loading {
+    align-items: center;
+    justify-content: center;
+  }
+
+  .spinner {
+    width: 24px; height: 24px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ─── SCREEN: ERROR ─── */
+  #screen-error {
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+  }
+
+  .error-box {
+    text-align: center;
+    max-width: 360px;
+  }
+
+  .error-box h2 {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink2);
+    margin-bottom: 8px;
+  }
+
+  .error-box p { font-size: 13px; color: var(--ink3); }
+
+  /* ─── SCREEN: INTRO ─── */
+  #screen-intro {
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+  }
+
+  .intro-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 2.5rem;
+    width: 100%;
+    max-width: 480px;
+  }
+
+  .event-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink3);
+    margin-bottom: 6px;
+  }
+
+  .event-title {
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--ink);
+    margin-bottom: 6px;
+    line-height: 1.3;
+  }
+
+  .event-desc {
+    font-size: 13px;
+    color: var(--ink2);
+    margin-bottom: 1.5rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border);
+    line-height: 1.7;
+  }
+
+  label {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink2);
+    margin-bottom: 6px;
+  }
+
+  input[type="text"], select {
+    width: 100%;
+    padding: 9px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px;
+    color: var(--ink);
+    outline: none;
+    transition: border-color 0.15s;
+    margin-bottom: 1rem;
+    -webkit-appearance: none;
+  }
+
+  input:focus, select:focus { border-color: var(--accent); }
+
+  .btn-primary {
+    width: 100%;
+    padding: 11px;
+    background: var(--accent);
+    color: #fff;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .btn-primary:hover { background: var(--accent2); }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .roles-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 1rem;
+  }
+
+  .role-option {
+    padding: 10px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 13px;
+    color: var(--ink2);
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+    user-select: none;
+  }
+
+  .role-option:hover { border-color: var(--accent2); color: var(--ink); }
+  .role-option.selected { background: #2d5a3d12; border-color: var(--accent); color: var(--accent); font-weight: 500; }
+
+  .alert-error {
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    margin-bottom: 1rem;
+    border: 1px solid #8b2c2c40;
+    background: #8b2c2c10;
+    color: #8b2c2c;
+  }
+
+  /* ─── SCREEN: SORTING ─── */
+  #screen-sorting { flex-direction: column; }
+
+  .sort-header {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 0 1.5rem;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    flex-shrink: 0;
+  }
+
+  .sort-header-left { display: flex; align-items: center; gap: 1rem; }
+
+  .sort-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink2);
+  }
+
+  .progress-text {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--ink3);
+  }
+
+  .sort-body {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    height: calc(100vh - 52px);
+  }
+
+  /* DECK DE CARDS (izquierda) */
+  .deck-panel {
+    width: 240px;
+    flex-shrink: 0;
+    background: var(--bg2);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 1rem;
+    overflow-y: auto;
+  }
+
+  .deck-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink3);
+    margin-bottom: 12px;
+  }
+
+  .sort-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    font-size: 13px;
+    color: var(--ink);
+    cursor: grab;
+    margin-bottom: 6px;
+    user-select: none;
+    transition: box-shadow 0.15s, transform 0.1s;
+    line-height: 1.4;
+  }
+
+  .sort-card:hover { box-shadow: var(--shadow); transform: translateY(-1px); }
+  .sort-card:active { cursor: grabbing; }
+  .sort-card.dragging { opacity: 0.4; }
+  .sort-card.placed { opacity: 0.35; pointer-events: none; text-decoration: line-through; color: var(--ink3); }
+
+  /* ÁREA DE CATEGORÍAS (derecha) */
+  .cats-panel {
+    flex: 1;
+    padding: 1rem 1.5rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .cats-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  .cats-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink3);
+  }
+
+  .btn-add-cat {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    background: transparent;
+    border: 1px solid var(--accent2);
+    border-radius: var(--radius);
+    padding: 5px 10px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .btn-add-cat:hover { background: #2d5a3d12; }
+
+  .cats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 12px;
+    align-content: start;
+  }
+
+  .cat-zone {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    min-height: 120px;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.15s, background 0.15s;
+  }
+
+  .cat-zone.drag-over { border-color: var(--accent); background: #2d5a3d08; }
+
+  .cat-zone-header {
+    padding: 10px 12px 8px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .cat-zone-name {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink2);
+    letter-spacing: 0.03em;
+    flex: 1;
+  }
+
+  .cat-count {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    color: var(--ink3);
+    flex-shrink: 0;
+  }
+
+  .btn-del-cat {
+    background: none;
+    border: none;
+    font-size: 13px;
+    color: var(--ink3);
+    cursor: pointer;
+    line-height: 1;
+    flex-shrink: 0;
+    padding: 0 2px;
+  }
+
+  .btn-del-cat:hover { color: #8b2c2c; }
+
+  .cat-zone-body {
+    flex: 1;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .cat-drop-hint {
+    font-size: 11px;
+    color: var(--ink3);
+    text-align: center;
+    margin: auto;
+    padding: 12px;
+    font-style: italic;
+    pointer-events: none;
+  }
+
+  .placed-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 6px 10px;
+    font-size: 12px;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    line-height: 1.3;
+  }
+
+  .placed-card-text { flex: 1; }
+
+  .btn-return {
+    background: none;
+    border: none;
+    font-size: 12px;
+    color: var(--ink3);
+    cursor: pointer;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .btn-return:hover { color: var(--ink); }
+
+  /* MODAL NUEVA CAT */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(26,24,20,0.5);
+    z-index: 200;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+  }
+
+  .modal-overlay.open { display: flex; }
+
+  .modal {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.5rem;
+    width: 100%;
+    max-width: 380px;
+  }
+
+  .modal-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink2);
+    margin-bottom: 1rem;
+  }
+
+  .modal-actions { display: flex; gap: 8px; margin-top: 1rem; }
+
+  .btn-modal-ok {
+    flex: 1;
+    padding: 9px;
+    background: var(--accent);
+    color: #fff;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+
+  .btn-modal-cancel {
+    flex: 1;
+    padding: 9px;
+    background: transparent;
+    color: var(--ink2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+
+  /* ─── SCREEN: DONE ─── */
+  #screen-done {
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+  }
+
+  .done-box {
+    text-align: center;
+    max-width: 360px;
+  }
+
+  .done-icon {
+    width: 48px; height: 48px;
+    background: #2d5a3d12;
+    border: 1px solid var(--accent2);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 1.5rem;
+    font-size: 20px;
+  }
+
+  .done-box h2 {
+    font-size: 18px;
+    font-weight: 500;
+    margin-bottom: 8px;
+  }
+
+  .done-box p { font-size: 13px; color: var(--ink2); }
+
+  .submit-bar {
+    position: sticky;
+    bottom: 0;
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    padding: 12px 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-shrink: 0;
+  }
+
+  .submit-status {
+    font-size: 12px;
+    color: var(--ink3);
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  .btn-submit {
+    padding: 10px 24px;
+    background: var(--accent);
+    color: #fff;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.15s;
+    white-space: nowrap;
+  }
+
+  .btn-submit:hover { background: var(--accent2); }
+  .btn-submit:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Responsive */
+  @media (max-width: 600px) {
+    .deck-panel { width: 160px; }
+    .sort-card { font-size: 12px; padding: 8px 10px; }
+    .cats-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div class="screen active" id="screen-loading">
+  <div class="spinner"></div>
+</div>
+
+<!-- ERROR -->
+<div class="screen" id="screen-error">
+  <div class="error-box">
+    <h2>Evento no encontrado</h2>
+    <p>El link puede ser incorrecto o el evento fue desactivado.</p>
+  </div>
+</div>
+
+<!-- INTRO -->
+<div class="screen" id="screen-intro">
+  <div class="intro-box">
+    <div class="event-label">Card Sorting</div>
+    <div class="event-title" id="intro-titulo">—</div>
+    <div class="event-desc" id="intro-desc"></div>
+
+    <div id="intro-error" class="alert-error" style="display:none;margin-bottom:1rem;"></div>
+
+    <label>Tu nombre o alias</label>
+    <input type="text" id="input-nombre" placeholder="Ej: María G." />
+
+    <label>Tu rol</label>
+    <div class="roles-grid" id="roles-grid">
+      <div class="role-option" onclick="selectRol(this, 'Investigador/a')">Investigador/a</div>
+      <div class="role-option" onclick="selectRol(this, 'Diseñador/a UX')">Diseñador/a UX</div>
+      <div class="role-option" onclick="selectRol(this, 'Desarrollador/a')">Desarrollador/a</div>
+      <div class="role-option" onclick="selectRol(this, 'Product Manager')">Product Manager</div>
+      <div class="role-option" onclick="selectRol(this, 'Stakeholder')">Stakeholder</div>
+      <div class="role-option" onclick="selectRol(this, 'Usuario final')">Usuario final</div>
+      <div class="role-option" onclick="selectRol(this, 'Docente')">Docente</div>
+      <div class="role-option" onclick="selectRol(this, 'Otro')">Otro</div>
+    </div>
+
+    <button class="btn-primary" onclick="comenzar()">Comenzar ejercicio →</button>
+  </div>
+</div>
+
+<!-- SORTING -->
+<div class="screen" id="screen-sorting">
+  <div class="sort-header">
+    <div class="sort-header-left">
+      <span class="sort-title" id="sort-title">Card Sorting</span>
+      <span class="progress-text" id="progress-text"></span>
+    </div>
+  </div>
+
+  <div class="sort-body">
+    <!-- DECK -->
+    <div class="deck-panel">
+      <div class="deck-label">Cards</div>
+      <div id="deck-cards"></div>
+    </div>
+
+    <!-- CATEGORÍAS -->
+    <div class="cats-panel">
+      <div class="cats-top">
+        <span class="cats-label">Categorías</span>
+        <button class="btn-add-cat" id="btn-add-cat" onclick="openNewCat()">+ Nueva categoría</button>
+      </div>
+      <div class="cats-grid" id="cats-grid"></div>
+    </div>
+  </div>
+
+  <div class="submit-bar">
+    <span class="submit-status" id="submit-status">Arrastrá las cards a las categorías</span>
+    <button class="btn-submit" id="btn-submit" onclick="enviarRespuestas()" disabled>Enviar →</button>
+  </div>
+</div>
+
+<!-- DONE -->
+<div class="screen" id="screen-done">
+  <div class="done-box">
+    <div class="done-icon">✓</div>
+    <h2>¡Gracias!</h2>
+    <p>Tu respuesta fue registrada correctamente.</p>
+  </div>
+</div>
+
+<!-- MODAL NUEVA CAT -->
+<div class="modal-overlay" id="modal-newcat">
+  <div class="modal">
+    <div class="modal-title">Nueva categoría</div>
+    <label>Nombre de la categoría</label>
+    <input type="text" id="newcat-input" placeholder="Ej: Herramientas de análisis" onkeydown="if(event.key==='Enter')confirmNewCat()" style="margin-bottom:0;" />
+    <div class="modal-actions">
+      <button class="btn-modal-cancel" onclick="closeNewCat()">Cancelar</button>
+      <button class="btn-modal-ok" onclick="confirmNewCat()">Agregar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://fowexdbziyqlliirraks.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZvd2V4ZGJ6aXlxbGxpaXJyYWtzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM4NzI2MzYsImV4cCI6MjA4OTQ0ODYzNn0.QKzQEza0kvOVhT7QQhv775RcJhLLvjRtFwHh3qhmCbg';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let evento = null;
+let cards = [];
+let categorias = [];
+let placements = {};   // card_id → cat_name
+let participante = { nombre: '', rol: '' };
+let startTime = null;
+let draggedCardId = null;
+let tipoEvento = 'hibrido';
+
+// ─── SCREENS ─────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ─── INIT ─────────────────────────────────────────────────
+async function init() {
+  const params = new URLSearchParams(window.location.search);
+  const eventoId = params.get('evento');
+
+  if (!eventoId) { showScreen('screen-error'); return; }
+
+  const { data: ev, error: evErr } = await sb.from('eventos').select('*').eq('id', eventoId).eq('activo', true).single();
+  if (evErr || !ev) { showScreen('screen-error'); return; }
+  evento = ev;
+  tipoEvento = ev.tipo;
+
+  const { data: cardsData } = await sb.from('cards').select('*').eq('evento_id', eventoId).order('orden');
+  const { data: catsData } = await sb.from('categorias').select('*').eq('evento_id', eventoId);
+
+  cards = cardsData || [];
+  categorias = (catsData || []).map(c => ({ id: c.id, nombre: c.nombre, predefinida: true }));
+
+  document.getElementById('intro-titulo').textContent = ev.titulo;
+  const descEl = document.getElementById('intro-desc');
+  if (ev.descripcion) {
+    descEl.textContent = ev.descripcion;
+    descEl.style.display = 'block';
+  } else {
+    descEl.style.display = 'none';
+  }
+
+  if (tipoEvento === 'cerrado') {
+    document.getElementById('btn-add-cat').style.display = 'none';
+  }
+
+  showScreen('screen-intro');
+}
+
+// ─── INTRO ────────────────────────────────────────────────
+let rolSeleccionado = '';
+
+function selectRol(el, rol) {
+  document.querySelectorAll('.role-option').forEach(r => r.classList.remove('selected'));
+  el.classList.add('selected');
+  rolSeleccionado = rol;
+}
+
+function comenzar() {
+  const nombre = document.getElementById('input-nombre').value.trim();
+  const err = document.getElementById('intro-error');
+  err.style.display = 'none';
+
+  if (!nombre) { err.textContent = 'Por favor ingresá tu nombre o alias.'; err.style.display = 'block'; return; }
+  if (!rolSeleccionado) { err.textContent = 'Por favor seleccioná tu rol.'; err.style.display = 'block'; return; }
+
+  participante.nombre = nombre;
+  participante.rol = rolSeleccionado;
+  startTime = Date.now();
+
+  renderSorting();
+  showScreen('screen-sorting');
+}
+
+// ─── SORTING ──────────────────────────────────────────────
+function renderSorting() {
+  document.getElementById('sort-title').textContent = evento.titulo;
+  renderDeck();
+  renderCats();
+  updateProgress();
+}
+
+function renderDeck() {
+  const container = document.getElementById('deck-cards');
+  container.innerHTML = '';
+
+  // shuffle cards for randomness
+  const shuffled = [...cards].sort(() => Math.random() - 0.5);
+
+  shuffled.forEach(card => {
+    const div = document.createElement('div');
+    div.className = 'sort-card' + (placements[card.id] ? ' placed' : '');
+    div.textContent = card.texto;
+    div.dataset.cardId = card.id;
+    div.draggable = true;
+
+    div.addEventListener('dragstart', e => {
+      draggedCardId = card.id;
+      div.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+    });
+
+    div.addEventListener('dragend', () => {
+      div.classList.remove('dragging');
+    });
+
+    container.appendChild(div);
+  });
+}
+
+function renderCats() {
+  const grid = document.getElementById('cats-grid');
+  grid.innerHTML = '';
+
+  categorias.forEach(cat => {
+    const zone = document.createElement('div');
+    zone.className = 'cat-zone';
+    zone.dataset.catName = cat.nombre;
+
+    const placedCards = cards.filter(c => placements[c.id] === cat.nombre);
+
+    zone.innerHTML = `
+      <div class="cat-zone-header">
+        <span class="cat-zone-name">${cat.nombre}</span>
+        <span class="cat-count">${placedCards.length}</span>
+        ${!cat.predefinida ? `<button class="btn-del-cat" onclick="deleteCat('${cat.nombre}')">✕</button>` : ''}
+      </div>
+      <div class="cat-zone-body">
+        ${placedCards.length === 0 ? '<span class="cat-drop-hint">Soltá cards acá</span>' : ''}
+        ${placedCards.map(c => `
+          <div class="placed-card">
+            <span class="placed-card-text">${c.texto}</span>
+            <button class="btn-return" onclick="returnCard('${c.id}')" title="Devolver al deck">↩</button>
+          </div>
+        `).join('')}
+      </div>
+    `;
+
+    zone.addEventListener('dragover', e => {
+      e.preventDefault();
+      zone.classList.add('drag-over');
+    });
+
+    zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+
+    zone.addEventListener('drop', e => {
+      e.preventDefault();
+      zone.classList.remove('drag-over');
+      if (draggedCardId) {
+        placements[draggedCardId] = cat.nombre;
+        draggedCardId = null;
+        renderDeck();
+        renderCats();
+        updateProgress();
+      }
+    });
+
+    grid.appendChild(zone);
+  });
+}
+
+function returnCard(cardId) {
+  delete placements[cardId];
+  renderDeck();
+  renderCats();
+  updateProgress();
+}
+
+function deleteCat(catName) {
+  const hasCards = Object.values(placements).some(v => v === catName);
+  if (hasCards && !confirm('Esta categoría tiene cards. ¿Devolver las cards al deck y eliminar la categoría?')) return;
+  Object.keys(placements).forEach(k => { if (placements[k] === catName) delete placements[k]; });
+  categorias = categorias.filter(c => c.nombre !== catName);
+  renderDeck();
+  renderCats();
+  updateProgress();
+}
+
+function updateProgress() {
+  const total = cards.length;
+  const placed = Object.keys(placements).length;
+  document.getElementById('progress-text').textContent = `${placed} / ${total} cards clasificadas`;
+
+  const submitBtn = document.getElementById('btn-submit');
+  const statusEl = document.getElementById('submit-status');
+
+  if (placed === total && total > 0) {
+    submitBtn.disabled = false;
+    statusEl.textContent = 'Todas las cards están clasificadas';
+    statusEl.style.color = 'var(--accent)';
+  } else {
+    submitBtn.disabled = true;
+    statusEl.textContent = `Faltan ${total - placed} cards por clasificar`;
+    statusEl.style.color = 'var(--ink3)';
+  }
+}
+
+// ─── NUEVA CAT ────────────────────────────────────────────
+function openNewCat() {
+  document.getElementById('newcat-input').value = '';
+  document.getElementById('modal-newcat').classList.add('open');
+  setTimeout(() => document.getElementById('newcat-input').focus(), 100);
+}
+
+function closeNewCat() {
+  document.getElementById('modal-newcat').classList.remove('open');
+}
+
+function confirmNewCat() {
+  const val = document.getElementById('newcat-input').value.trim();
+  if (!val) return;
+  if (categorias.some(c => c.nombre.toLowerCase() === val.toLowerCase())) {
+    alert('Ya existe una categoría con ese nombre.');
+    return;
+  }
+  categorias.push({ nombre: val, predefinida: false });
+  closeNewCat();
+  renderCats();
+}
+
+// ─── ENVIAR ───────────────────────────────────────────────
+async function enviarRespuestas() {
+  const btn = document.getElementById('btn-submit');
+  btn.disabled = true;
+  btn.textContent = 'Guardando...';
+
+  const tiempoSegundos = Math.round((Date.now() - startTime) / 1000);
+
+  const { data: respuesta, error } = await sb.from('respuestas').insert({
+    evento_id: evento.id,
+    participante_nombre: participante.nombre,
+    participante_rol: participante.rol,
+    tiempo_segundos: tiempoSegundos
+  }).select().single();
+
+  if (error) {
+    btn.disabled = false;
+    btn.textContent = 'Enviar →';
+    alert('Error al guardar. Intentá de nuevo.');
+    return;
+  }
+
+  const detalles = Object.entries(placements).map(([card_id, categoria_asignada]) => ({
+    respuesta_id: respuesta.id,
+    card_id,
+    categoria_asignada
+  }));
+
+  await sb.from('respuestas_detalle').insert(detalles);
+
+  showScreen('screen-done');
+}
+
+// ─── START ────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
